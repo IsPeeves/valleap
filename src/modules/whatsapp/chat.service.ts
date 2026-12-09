@@ -13,10 +13,11 @@ import type { InteractiveMessagePayload, AlbumItem } from "./interactive";
  */
 export type ChatListFilter = "all" | "private" | "groups";
 
+// PostgreSQL syntax (this install uses Supabase): quoted camelCase identifiers.
 const CHAT_FILTER_SQL: Record<ChatListFilter, string> = {
-    all: "AND m1.remoteJid NOT LIKE '%@broadcast'",
-    private: "AND m1.remoteJid NOT LIKE '%@g.us' AND m1.remoteJid NOT LIKE '%@broadcast' AND m1.remoteJid NOT LIKE '%@newsletter'",
-    groups: "AND m1.remoteJid LIKE '%@g.us'",
+    all: `AND m1."remoteJid" NOT LIKE '%@broadcast'`,
+    private: `AND m1."remoteJid" NOT LIKE '%@g.us' AND m1."remoteJid" NOT LIKE '%@broadcast' AND m1."remoteJid" NOT LIKE '%@newsletter'`,
+    groups: `AND m1."remoteJid" LIKE '%@g.us'`,
 };
 
 export class ChatService {
@@ -36,9 +37,10 @@ export class ChatService {
         // 1. Get latest message per remoteJid with cursor pagination
         // Uses m1.timestamp < before (when provided) to load older chats
         // Build params: [dbSessionId, dbSessionId, (before?), limit]
-        const qParams: any[] = [dbSessionId, dbSessionId];
+        const qParams: any[] = [dbSessionId];
         if (before) qParams.push(new Date(before));
         qParams.push(limit);
+        const limitParam = `$${qParams.length}`;
 
         const rawLastMessages = await prisma.$queryRawUnsafe<Array<{
             remoteJid: string;
@@ -46,19 +48,17 @@ export class ChatService {
             timestamp: Date;
             type: string;
         }>>(`
-            SELECT m1.remoteJid, m1.content, m1.timestamp, m1.type
-            FROM \`Message\` m1
-            INNER JOIN (
-                SELECT remoteJid, MAX(timestamp) as max_ts
-                FROM \`Message\`
-                WHERE sessionId = ?
-                GROUP BY remoteJid
-            ) m2 ON m1.remoteJid = m2.remoteJid AND m1.timestamp = m2.max_ts
-            WHERE m1.sessionId = ?
-            ${before ? 'AND m1.timestamp < ?' : ''}
-            ${filter && Object.hasOwn(CHAT_FILTER_SQL, filter) ? CHAT_FILTER_SQL[filter] : ''}
-            ORDER BY m1.timestamp DESC
-            LIMIT ?
+            SELECT * FROM (
+                SELECT DISTINCT ON (m1."remoteJid")
+                    m1."remoteJid", m1.content, m1.timestamp, m1.type::text AS type
+                FROM "Message" m1
+                WHERE m1."sessionId" = $1
+                ${filter && Object.hasOwn(CHAT_FILTER_SQL, filter) ? CHAT_FILTER_SQL[filter] : ''}
+                ORDER BY m1."remoteJid", m1.timestamp DESC
+            ) last_msgs
+            ${before ? 'WHERE last_msgs.timestamp < $2' : ''}
+            ORDER BY last_msgs.timestamp DESC
+            LIMIT ${limitParam}
         `, ...qParams);
 
         // Fast return if no messages

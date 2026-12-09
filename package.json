@@ -11,7 +11,8 @@
     "db:push": "prisma db push && prisma generate",
     "db:studio": "prisma studio",
     "make-admin": "node scripts/setup-admin.js",
-    "test": "tsx --test src/**/__tests__/*.test.ts"
+    "test": "tsx --test src/**/__tests__/*.test.ts",
+    "start:win": "set NODE_ENV=production&& npx tsx src/server/index.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -57,7 +58,7 @@
     "react-virtuoso": "^4.18.7",
     "recharts": "^3.7.0",
     "remark-gfm": "^4.0.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
@@ -90,6 +91,9 @@
   "overrides": {
     "whatsapp-rust-bridge": "0.5.5",
     "wa-sticker-formatter": {
+      "sharp": "$sharp"
+    },
+    "next": {
       "sharp": "$sharp"
     }
   }
